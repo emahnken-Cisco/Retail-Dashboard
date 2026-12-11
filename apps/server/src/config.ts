@@ -72,6 +72,16 @@ const envSchema = z.object({
   ),
   ADMIN_BOOTSTRAP_PASSWORD: z.string().optional(),
   /**
+   * Required to call POST /api/setup from anywhere except a direct loopback
+   * connection with TRUST_PROXY left off. Generate with the same command as
+   * SESSION_SECRET. Omit on a workstation where the setup page is opened
+   * through the local Vite proxy.
+   */
+  SETUP_TOKEN: z.preprocess(
+    (v) => (typeof v === "string" && v.trim().length > 0 ? v.trim() : undefined),
+    z.string().min(16).optional(),
+  ),
+  /**
    * Comma-separated list of additional origins allowed for cross-origin browser requests
    * (beyond PUBLIC_URL and FRONTEND_URL). Use for staging / preview deploys. Never set to "*"
    * — the CORS + Origin-guard layer rejects that combination explicitly.

@@ -40,6 +40,18 @@ model Session {
   @@index([expiresAt])
 }
 
+/**
+ * Failed local-login counter. Shared across processes so a restart does not
+ * clear a lockout. `identifier` is the lowercased email.
+ */
+model LoginAttempt {
+  identifier  String    @id
+  failCount   Int       @default(0)
+  windowStart DateTime
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
 enum CircuitConnectivityKind {
   DIA
   BROADBAND

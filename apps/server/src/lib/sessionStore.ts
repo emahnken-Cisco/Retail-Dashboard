@@ -1,5 +1,14 @@
+import { createHash } from "node:crypto";
 import type { Session } from "fastify";
 import { prisma } from "./prisma.js";
+
+/**
+ * Store the SHA-256 of the cookie value. A database dump then does not contain
+ * a usable session cookie. The browser still holds the unhashed id.
+ */
+function sessionKey(sessionId: string): string {
+  return createHash("sha256").update(sessionId).digest("base64url");
+}
 
 // @fastify/session exports its types as a namespace via `export =`, which trips up named
 // `import type` under NodeNext. We model the SessionStore contract directly to keep this
@@ -60,10 +69,11 @@ export const prismaSessionStore: SessionStore = {
       return;
     }
     const expiresAt = resolveExpiresAt(session);
+    const id = sessionKey(sessionId);
     prisma.session
       .upsert({
-        where: { id: sessionId },
-        create: { id: sessionId, data, expiresAt },
+        where: { id },
+        create: { id, data, expiresAt },
         update: { data, expiresAt },
       })
       .then(() => callback())
@@ -71,8 +81,9 @@ export const prismaSessionStore: SessionStore = {
   },
 
   get(sessionId, callback) {
+    const id = sessionKey(sessionId);
     prisma.session
-      .findUnique({ where: { id: sessionId } })
+      .findUnique({ where: { id } })
       .then((row) => {
         if (!row) {
           callback(null, null);
@@ -80,7 +91,7 @@ export const prismaSessionStore: SessionStore = {
         }
         if (row.expiresAt.getTime() <= Date.now()) {
           prisma.session
-            .delete({ where: { id: sessionId } })
+            .delete({ where: { id } })
             .catch(() => {
               // best-effort cleanup; ignore errors (e.g. already deleted)
             });
@@ -99,7 +110,7 @@ export const prismaSessionStore: SessionStore = {
 
   destroy(sessionId, callback) {
     prisma.session
-      .delete({ where: { id: sessionId } })
+      .delete({ where: { id: sessionKey(sessionId) } })
       .then(() => callback())
       .catch((err) => {
         const code = (err as { code?: unknown } | null)?.code;

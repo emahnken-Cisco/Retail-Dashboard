@@ -25,6 +25,7 @@ import { usersRoutes } from "./routes/users.js";
 import { oidcRoutes } from "./routes/oidc.js";
 import { replyIfPrismaSchemaMismatch } from "./lib/prismaErrors.js";
 import { originGuard } from "./lib/originGuard.js";
+import { enforceSessionIdle } from "./lib/sessionIdle.js";
 import { prismaSessionStore } from "./lib/sessionStore.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -106,8 +107,19 @@ export async function buildApp() {
   // via `document.cookie`, and the browser won't accept it over plain HTTP. Dev (HTTP) falls
   // back to the plain name because `__Host-` requires `Secure`. Deploying this change forces
   // a one-time re-login since the cookie name changed.
+  let publicIsHttps = false;
+  try {
+    publicIsHttps = new URL(config.PUBLIC_URL).protocol === "https:";
+  } catch {
+    publicIsHttps = false;
+  }
+  // `__Host-` also applies when TLS ends at the reverse proxy. The browser
+  // only accepts the prefix on an HTTPS response, which is the proxy's job
+  // when HTTPS_ENABLED is false and PUBLIC_URL is https.
   const sessionCookieName =
-    config.NODE_ENV === "production" && config.HTTPS_ENABLED ? "__Host-rsid" : "rsid";
+    config.NODE_ENV === "production" && (config.HTTPS_ENABLED || publicIsHttps)
+      ? "__Host-rsid"
+      : "rsid";
   await app.register(session, {
     secret: config.SESSION_SECRET,
     cookieName: sessionCookieName,
@@ -124,6 +136,7 @@ export async function buildApp() {
   // CSRF defense: reject POST/PUT/PATCH/DELETE whose Origin (or Referer) isn't in the allow
   // list. Runs after session middleware so we still have req.session for downstream handlers.
   app.addHook("preHandler", originGuard);
+  app.addHook("preHandler", enforceSessionIdle);
 
   await app.register(multipart, {
     limits: { fileSize: 2 * 1024 * 1024 },

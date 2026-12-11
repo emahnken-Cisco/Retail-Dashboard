@@ -61,7 +61,7 @@ Operational baseline for any deployment:
 
 ## Quick start (development)
 
-1. Node.js 20+ and npm 10+.
+1. Node.js 22+ (Node 20 is out of security support) and npm 10+.
 2. `cp env.example .env` at the **repository root** (same folder as the root
    `package.json`). Set `DATABASE_URL`, generate a real `CREDENTIALS_MASTER_KEY` and
    `CREDENTIALS_SALT`, and set `SESSION_SECRET`. Prisma loads this file via `dotenv-cli`; a

@@ -16,13 +16,17 @@
     "lint": "npm run lint -w apps/server && npm run lint -w apps/web"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
+    "concurrently": "^10.1.0",
     "dotenv": "^16.4.7",
     "dotenv-cli": "^8.0.0",
     "prisma": "^6.19.3",
     "typescript": "^5.7.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "deepmerge-ts": "8.0.2"
   }
 }

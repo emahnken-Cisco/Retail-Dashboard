@@ -33,12 +33,12 @@ docker compose up -d
 
 | Variable | Description |
 |----------|-------------|
-| `POSTGRES_PASSWORD` | **Optional.** If set in `.env`, Docker Compose uses it for the `postgres` service (see [`docker-compose.yml`](../docker-compose.yml)). Must match the password embedded in `DATABASE_URL`. Default in Compose: `retail_dev_change_me`. |
+| `POSTGRES_PASSWORD` | **Required** for `docker compose`. Compose publishes Postgres on `127.0.0.1:5432` only and will not start without this value. Use the same password in `DATABASE_URL`. |
 
 Example `DATABASE_URL` when using the default Compose credentials:
 
 ```text
-postgresql://retail:retail_dev_change_me@localhost:5432/retail_dashboard?schema=public
+postgresql://retail:choose-a-password@127.0.0.1:5432/retail_dashboard?schema=public
 ```
 
 Do not expose Postgres port `5432` to untrusted networks in production.
@@ -83,6 +83,7 @@ redirect URI: `{PUBLIC_URL}{OIDC_CALLBACK_PATH}`.
 |----------|-------------|
 | `ADMIN_BOOTSTRAP_EMAIL` | If **no users exist** at startup, create this user automatically. |
 | `ADMIN_BOOTSTRAP_PASSWORD` | Plain password. **Must satisfy the password policy** (≥12 chars, not in the common-password list); otherwise the server exits at boot with an error. |
+| `SETUP_TOKEN` | **Required** to call `POST /api/setup` except from a direct loopback connection with `TRUST_PROXY` unset. At least 16 characters. The setup page asks for it when the browser is not local. |
 
 The bootstrap account is created as **Organization Admin**. After a successful bootstrap,
 the server logs a warning instructing the operator to **unset both env vars**. If the env

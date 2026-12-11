@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import { isIP, isIPv4, isIPv6 } from "node:net";
 
 /**
@@ -148,4 +149,82 @@ export function validateExternalHttpsUrl(
   }
 
   return { ok: true, url: parsed };
+}
+
+const DNS_TIMEOUT_MS = 3000;
+const MAX_REDIRECTS = 3;
+
+function addressIsPrivate(address: string, family: number): boolean {
+  if (family === 4) return isPrivateOrReservedIPv4(address);
+  if (family === 6) return isPrivateOrReservedIPv6(address);
+  return true;
+}
+
+async function resolvePublicHost(hostname: string): Promise<ExternalUrlCheckResult | { ok: true }> {
+  if (isIP(hostname)) return { ok: true };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const records = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), DNS_TIMEOUT_MS);
+      }),
+    ]);
+    if (records.length === 0) {
+      return { ok: false, reason: "URL host could not be resolved" };
+    }
+    for (const rec of records) {
+      if (addressIsPrivate(rec.address, rec.family)) {
+        return { ok: false, reason: "URL resolves to a private or reserved address" };
+      }
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "URL host could not be resolved" };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * String checks plus a DNS lookup. Rejects a name when any answer is private,
+ * loopback, or link-local so an allow-listed public label cannot point at
+ * cloud metadata or an internal service.
+ */
+export async function validateExternalHttpsUrlResolved(
+  raw: unknown,
+  opts: ExternalUrlCheckOptions = {},
+): Promise<ExternalUrlCheckResult> {
+  const check = validateExternalHttpsUrl(raw, opts);
+  if (!check.ok) return check;
+  const resolved = await resolvePublicHost(check.url.hostname);
+  if (!resolved.ok) return resolved;
+  return check;
+}
+
+function isRedirect(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+/**
+ * Fetch an admin-supplied HTTPS URL. Each hop is resolved and checked again.
+ * Redirects are not followed by the platform client, so a 3xx cannot carry
+ * this process's headers to an address the guard has not seen.
+ */
+export async function fetchExternalHttps(url: string, init?: RequestInit): Promise<Response> {
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const check = await validateExternalHttpsUrlResolved(current);
+    if (!check.ok) {
+      throw new Error(check.reason);
+    }
+    const res = await fetch(check.url, { ...init, redirect: "manual" });
+    if (!isRedirect(res.status) || hop === MAX_REDIRECTS) {
+      return res;
+    }
+    const loc = res.headers.get("location");
+    if (!loc) return res;
+    current = new URL(loc, check.url).toString();
+  }
+  throw new Error("Too many redirects");
 }

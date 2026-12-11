@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Security
+
+- Upgrade Fastify to 5.12.9, `@fastify/static` to 11, `@fastify/multipart` to 10,
+  Vite to 6.4.6, React Router to 7.18.7, bcrypt to 6, Zod to 4, and node-cron to 4.
+  `npm audit` is clean. Node 22 is the documented runtime (Node 20 is out of support).
+- First-run setup from a non-loopback address requires `SETUP_TOKEN`. OIDC sign-in
+  requires a verified email and will not treat `sub` as an email. The SSRF guard
+  resolves DNS and re-checks redirects. Meraki and ThousandEyes calls stay on the
+  vendor origin.
+- Login lockout is stored in Postgres. Unknown emails pay a bcrypt compare. Session
+  ids are hashed at rest, and the admin idle timeout is enforced. The `__Host-`
+  cookie name is used when `PUBLIC_URL` is HTTPS. Live camera feeds are limited to
+  org admins and location editors. Local Postgres no longer ships a default password
+  or a public port.
+
 ### Features
 
 - **Reporting — extended history windows:** Outage summary and circuit events

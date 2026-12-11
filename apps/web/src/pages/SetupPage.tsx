@@ -4,12 +4,17 @@ import { api } from "../api.js";
 
 export function SetupPage() {
   const [needs, setNeeds] = useState<boolean | null>(null);
+  const [tokenRequired, setTokenRequired] = useState(false);
+  const [setupToken, setSetupToken] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    void api<{ needsSetup: boolean }>("/api/setup/status").then((s) => setNeeds(s.needsSetup));
+    void api<{ needsSetup: boolean; setupTokenRequired?: boolean }>("/api/setup/status").then((s) => {
+      setNeeds(s.needsSetup);
+      setTokenRequired(Boolean(s.setupTokenRequired));
+    });
   }, []);
 
   if (needs === false) {
@@ -25,7 +30,11 @@ export function SetupPage() {
     try {
       await api("/api/setup", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(setupToken ? { setupToken } : {}),
+        }),
       });
       window.location.href = "/";
     } catch (e2) {
@@ -44,9 +53,24 @@ export function SetupPage() {
           </label>
           <input id="e" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
+        {tokenRequired ? (
+          <div className="form-group">
+            <label className="label" htmlFor="setup-token">
+              Setup token
+            </label>
+            <input
+              id="setup-token"
+              type="password"
+              className="input"
+              autoComplete="off"
+              value={setupToken}
+              onChange={(e) => setSetupToken(e.target.value)}
+            />
+          </div>
+        ) : null}
         <div className="form-group">
           <label className="label" htmlFor="p">
-            Password (min 10 chars)
+            Password (min 12 characters)
           </label>
           <input
             id="p"

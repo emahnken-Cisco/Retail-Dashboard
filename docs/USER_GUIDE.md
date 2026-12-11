@@ -6,8 +6,9 @@
    locally for development.
 2. **Configure** `.env` and run database migrations.
 3. **First access**: open the web UI. If no user exists, complete **Initial setup** or use
-   bootstrap credentials from `.env` (see [CONFIGURATION.md](./CONFIGURATION.md)). The
-   first account is an **Organization Admin**.
+   bootstrap credentials from `.env` (see [CONFIGURATION.md](./CONFIGURATION.md)). From
+   a non-local address, setup also asks for `SETUP_TOKEN`. The first account is an
+   **Organization Admin**.
 4. **API keys** (**Admin → API keys**): add Meraki Dashboard API key and ThousandEyes
    OAuth bearer token. Use **Test connection** where available. Only **Organization
    Admins** see this page.
@@ -21,7 +22,9 @@
    [Bulk circuit import](#bulk-circuit-import) below).
 7. **Admin → Lenses** (organization admins): toggle Meraki / ThousandEyes panels, map,
    and **card columns** (1–6). Enable **Google Maps** and save a Maps JavaScript API key
-   on the **API keys** page if you want the map.
+   on the **API keys** page if you want the map. Restrict that key in Google Cloud to
+   this site's HTTPS origin and to the Maps JavaScript API. Live camera feeds are
+   available to Organization Admins and Location & Circuit editors.
 8. **Wait** for the scheduler (or use **Full re-sync** in Admin) to populate snapshots.
 
 ## Roles and navigation

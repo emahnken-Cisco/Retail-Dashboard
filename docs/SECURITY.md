@@ -20,10 +20,11 @@ not user-facing end-documentation.
 
 - **HTTPS** can be terminated at a reverse proxy (recommended) or directly by the app
   (`HTTPS_ENABLED=true`). Either way, session cookies use the `Secure` flag in production.
-- **`__Host-` cookie prefix** is applied in production (`NODE_ENV=production` and
-  `HTTPS_ENABLED=true`): the session cookie is named `__Host-rsid` and the browser enforces
-  `Secure`, `Path=/`, and the absence of a `Domain` attribute. Dev and non-TLS builds fall
-  back to `rsid`.
+- **`__Host-` cookie prefix** is applied in production when Node terminates TLS
+  (`HTTPS_ENABLED=true`) or when `PUBLIC_URL` is `https://` (TLS ended at the reverse
+  proxy). The session cookie is named `__Host-rsid` and the browser enforces `Secure`,
+  `Path=/`, and the absence of a `Domain` attribute. Dev and plain-HTTP builds fall back
+  to `rsid`.
 - **`TRUST_PROXY=true`** must be set when the app runs behind NGINX / ALB / Cloudflare /
   Caddy, otherwise rate limiting and secure-cookie detection see the proxy IP / scheme
   instead of the client's.
@@ -54,7 +55,9 @@ its own (subdomain drift, legacy browsers, some mobile wrappers). Two additional
 - `/api/auth/login` is rate-limited at 10 req/min per IP (route-level `@fastify/rate-limit`).
 - Per-account throttle on top of IP throttle: 5 failed attempts in 15 minutes locks that
   account-identifier (not the IP) for 15 minutes. Implemented in
-  `apps/server/src/lib/loginThrottle.ts`; fully in-memory today, so it resets on restart.
+  `apps/server/src/lib/loginThrottle.ts`, stored in Postgres (`LoginAttempt`) so a restart
+  or a second process does not clear it. Unknown emails still run a bcrypt compare so
+  response time does not reveal whether the account exists.
 - Password storage uses **bcrypt** (cost factor from library default 10; tune to target
   ≤1 s verify time on your production hardware).
 - Password policy (`apps/server/src/lib/passwordPolicy.ts`):
@@ -124,7 +127,9 @@ Rejected:
 - Block-listed hostnames / suffixes (`localhost`, `.internal`, `.local`, cloud
   metadata endpoints, `*.svc`, etc.).
 - Resolved IP literals in private / reserved / link-local / loopback ranges (both IPv4 and
-  IPv6).
+  IPv6), including DNS answers for a public-looking hostname.
+- Redirects: OIDC discovery uses a custom fetch that re-checks every hop. Meraki and
+  ThousandEyes calls refuse any URL or redirect whose origin is not the vendor API.
 - Hostnames whose origin is not in `OIDC_ISSUER_ALLOWLIST`, when set.
 
 ## TLS certificate upload
@@ -181,8 +186,9 @@ Global `@fastify/rate-limit`:
 ## Data at rest
 
 - Credential vault rows: AES-256-GCM (see above).
-- Session rows: opaque random IDs (`crypto.randomBytes(32).toString('base64url')`) with
-  serialized session data.
+- Session rows: the primary key is the SHA-256 of the cookie value, not the cookie
+  itself, with serialized session data. A database dump does not yield a usable cookie.
+  Existing sessions are invalidated when this change is deployed.
 - Passwords: bcrypt hashes.
 - Provider metric snapshots: unencrypted; consider DB-at-rest encryption at the storage
   layer (pgcrypto / Supabase encryption / filesystem LUKS).
@@ -196,8 +202,10 @@ Global `@fastify/rate-limit`:
 
 ## Known gaps / future work
 
-- **Per-account login throttle is in-memory.** A horizontally-scaled deployment would
-  share lockout state via the DB or Redis. Acceptable for single-node deployments.
+- **Google Maps browser key.** Any signed-in user receives the key because the Maps
+  JavaScript API runs in the browser. Restrict the key in Google Cloud by HTTP referrer
+  (`PUBLIC_URL`) and by API. Live Meraki camera URLs are limited to org admins and
+  location editors.
 - **No re-encrypt script ships by default.** Rotation today uses the cold-rotation path
   documented in the runbook. A migration script is sketched in the runbook for ops teams
   that need zero downtime.

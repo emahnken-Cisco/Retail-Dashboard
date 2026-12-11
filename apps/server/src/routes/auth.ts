@@ -7,6 +7,7 @@ import { config } from "../config.js";
 import { getAdminSettings } from "../lib/settings.js";
 import {
   checkLoginAttempt,
+  dummyPasswordHash,
   recordFailedLogin,
   recordSuccessfulLogin,
 } from "../lib/loginThrottle.js";
@@ -63,7 +64,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       // lock it for the remainder of the window. We check BEFORE the bcrypt compare so an
       // attacker can't use response-time side channels to distinguish "account exists" from
       // "account is locked" — both paths take the same short-circuit.
-      const throttle = checkLoginAttempt(email);
+      const throttle = await checkLoginAttempt(email);
       if (!throttle.allowed) {
         reply.header("Retry-After", String(throttle.retryAfterSec));
         return reply.code(429).send({ error: "Too many attempts, try again later" });
@@ -71,7 +72,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user?.passwordHash) {
-        recordFailedLogin(email);
+        await bcrypt.compare(parsed.data.password, dummyPasswordHash());
+        await recordFailedLogin(email);
         return reply.code(401).send({ error: "Invalid username or password" });
       }
       let ok: boolean;
@@ -79,14 +81,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         ok = await bcrypt.compare(parsed.data.password, user.passwordHash);
       } catch {
         req.log.warn({ userId: user.id }, "bcrypt.compare failed (invalid stored hash?)");
-        recordFailedLogin(email);
+        await recordFailedLogin(email);
         return reply.code(401).send({ error: "Invalid username or password" });
       }
       if (!ok) {
-        recordFailedLogin(email);
+        await recordFailedLogin(email);
         return reply.code(401).send({ error: "Invalid username or password" });
       }
-      recordSuccessfulLogin(email);
+      await recordSuccessfulLogin(email);
       // Regenerate the session ID before binding it to the authenticated user. This prevents
       // session-fixation attacks where an attacker who planted a known `rsid` cookie on the
       // victim's browser (via subdomain XSS, shared LAN, etc.) would otherwise inherit the
