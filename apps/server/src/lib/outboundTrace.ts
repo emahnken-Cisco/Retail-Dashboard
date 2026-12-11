@@ -24,6 +24,23 @@ const MAX_ENTRIES = 250;
 const buffer: OutboundTraceEntry[] = [];
 let seq = 0;
 
+/** Vendor APIs whose credentials must never follow a redirect off-host. */
+const PROVIDER_ORIGINS: Record<string, string> = {
+  meraki: "https://api.meraki.com",
+  thousandeyes: "https://api.thousandeyes.com",
+};
+
+function isRedirect(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+function assertPinnedOrigin(raw: string, origin: string): void {
+  const u = new URL(raw);
+  if (u.protocol !== "https:" || u.origin !== origin || u.username || u.password) {
+    throw new Error(`Refusing outbound URL outside ${origin}`);
+  }
+}
+
 function sanitizeUrl(url: string): string {
   try {
     const u = new URL(url);
@@ -85,9 +102,21 @@ export async function tracedFetch(
   if (meta.note) {
     urlDisplay = `${urlDisplay} · ${meta.note}`;
   }
+  const allowOrigin = PROVIDER_ORIGINS[meta.provider];
   const t0 = Date.now();
   try {
-    const res = await fetch(url, init);
+    let current = url;
+    let res!: Response;
+    for (let hop = 0; hop < 4; hop++) {
+      if (allowOrigin) assertPinnedOrigin(current, allowOrigin);
+      res = await fetch(current, { ...init, redirect: "manual" });
+      if (!allowOrigin || !isRedirect(res.status)) break;
+      const loc = res.headers.get("location");
+      if (!loc || hop === 3) break;
+      const next = new URL(loc, current);
+      assertPinnedOrigin(next.toString(), allowOrigin);
+      current = next.toString();
+    }
     const durationMs = Date.now() - t0;
     let responsePreview: string | undefined;
     if (!res.ok) {

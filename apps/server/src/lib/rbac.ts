@@ -17,12 +17,11 @@ export function requireRoles(...allowed: UserRole[]) {
   return async function requireRolesHandler(req: FastifyRequest, reply: FastifyReply): Promise<void> {
     const uid = req.session?.userId as string | undefined;
     if (!uid) {
-      reply.code(401).send({ error: "Unauthorized" });
-      return;
+      return reply.code(401).send({ error: "Unauthorized" });
     }
     const role = await getUserRole(uid);
     if (!role || !allowed.includes(role)) {
-      reply.code(403).send({ error: "Forbidden" });
+      return reply.code(403).send({ error: "Forbidden" });
     }
   };
 }

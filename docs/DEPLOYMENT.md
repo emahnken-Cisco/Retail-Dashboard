@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Ubuntu 22.04 LTS or similar, 2+ GB RAM
-- Node.js 20 LTS (`node -v`)
+- Node.js 22 or 24 LTS (`node -v`). Node 20 stopped receiving security fixes on 30 Apr 2026.
 - PostgreSQL 14+ **or** a Supabase project (Postgres connection string), **or** Docker for [optional local Postgres](#optional-local-postgres-docker) during development
 - Outbound HTTPS to `api.meraki.com`, `api.thousandeyes.com` (app uses **ThousandEyes REST API v7** at `https://api.thousandeyes.com/v7`), and optionally Google Maps APIs
 

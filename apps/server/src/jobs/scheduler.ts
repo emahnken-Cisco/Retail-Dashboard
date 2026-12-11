@@ -3,6 +3,8 @@ import { runMerakiIngest } from "./merakiIngest.js";
 import { runThousandEyesIngest } from "./thousandEyesIngest.js";
 import { runRetentionPurge } from "./retention.js";
 import { getAdminSettings } from "../lib/settings.js";
+import { purgeStaleLoginAttempts } from "../lib/loginThrottle.js";
+import { purgeExpiredSessions } from "../lib/sessionStore.js";
 
 let lastMeraki = 0;
 let lastTe = 0;
@@ -40,6 +42,8 @@ export function startScheduler(): void {
   cron.schedule("5 3 * * *", async () => {
     try {
       await runRetentionPurge();
+      await purgeExpiredSessions();
+      await purgeStaleLoginAttempts();
     } catch {
       /* ignore */
     }

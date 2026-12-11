@@ -8,12 +8,14 @@ import {
   randomPKCECodeVerifier,
   calculatePKCECodeChallenge,
   ClientSecretPost,
+  customFetch,
+  type CustomFetchOptions,
 } from "openid-client";
 import { config } from "../config.js";
 import { UserRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { getAdminSettings } from "../lib/settings.js";
-import { validateExternalHttpsUrl } from "../lib/urlGuard.js";
+import { fetchExternalHttps, validateExternalHttpsUrlResolved } from "../lib/urlGuard.js";
 
 /**
  * Validate the issuer URL before handing it to `discovery()`. An ORG_ADMIN can set
@@ -24,14 +26,27 @@ import { validateExternalHttpsUrl } from "../lib/urlGuard.js";
  * ranges and the classic ".internal" / ".local" suffixes, and — if the operator supplied
  * `OIDC_ISSUER_ALLOWLIST` — restricts the origin to that list.
  */
-function validateIssuerUrl(raw: string): { ok: true; url: URL } | { ok: false; reason: string } {
-  const check = validateExternalHttpsUrl(raw, {
+async function validateIssuerUrl(raw: string): Promise<{ ok: true; url: URL } | { ok: false; reason: string }> {
+  const check = await validateExternalHttpsUrlResolved(raw, {
     allowList: config.OIDC_ISSUER_ALLOW_LIST,
   });
   if (!check.ok) {
     return check;
   }
   return { ok: true, url: check.url };
+}
+
+function issuerFetch(url: string, options: CustomFetchOptions): Promise<Response> {
+  const body = options.body;
+  const init: RequestInit = {
+    method: options.method,
+    headers: options.headers,
+    signal: options.signal,
+  };
+  if (body !== undefined && options.method !== "GET" && options.method !== "HEAD") {
+    init.body = body as BodyInit;
+  }
+  return fetchExternalHttps(url, init);
 }
 
 function callbackUri(): string {
@@ -66,7 +81,7 @@ export async function oidcRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(500).send({ error: "OIDC issuer, client ID, or client secret missing" });
     }
 
-    const issuerCheck = validateIssuerUrl(issuerUrl);
+    const issuerCheck = await validateIssuerUrl(issuerUrl);
     if (!issuerCheck.ok) {
       req.log.warn(
         { reason: issuerCheck.reason, issuerUrl },
@@ -80,6 +95,7 @@ export async function oidcRoutes(app: FastifyInstance): Promise<void> {
       clientId,
       { redirect_uris: [callbackUri()] },
       ClientSecretPost(clientSecret),
+      { [customFetch]: issuerFetch },
     );
 
     const codeVerifier = randomPKCECodeVerifier();
@@ -114,7 +130,7 @@ export async function oidcRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(500).send({ error: "OIDC misconfigured" });
     }
 
-    const issuerCheck = validateIssuerUrl(issuerUrl);
+    const issuerCheck = await validateIssuerUrl(issuerUrl);
     if (!issuerCheck.ok) {
       req.log.warn(
         { reason: issuerCheck.reason, issuerUrl },
@@ -128,6 +144,7 @@ export async function oidcRoutes(app: FastifyInstance): Promise<void> {
       clientId,
       { redirect_uris: [callbackUri()] },
       ClientSecretPost(clientSecret),
+      { [customFetch]: issuerFetch },
     );
 
     const currentUrl = new URL(req.url, config.PUBLIC_URL);
@@ -143,9 +160,12 @@ export async function oidcRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const claims = tokens.claims();
-    const emailRaw = claims?.email ?? claims?.sub;
-    if (!emailRaw || typeof emailRaw !== "string") {
-      return reply.code(400).send({ error: "Token missing email or sub" });
+    const emailRaw = claims?.email;
+    if (typeof emailRaw !== "string" || !emailRaw.includes("@")) {
+      return reply.code(400).send({ error: "Token missing a verified email" });
+    }
+    if (claims?.email_verified !== true) {
+      return reply.code(400).send({ error: "Email is not verified by the identity provider" });
     }
     const email = emailRaw.toLowerCase();
 

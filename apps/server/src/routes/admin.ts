@@ -9,7 +9,7 @@ import { requireOrgAdmin } from "../lib/rbac.js";
 import { runMerakiIngest } from "../jobs/merakiIngest.js";
 import { runThousandEyesIngest } from "../jobs/thousandEyesIngest.js";
 import { runRetentionPurge } from "../jobs/retention.js";
-import { validateExternalHttpsUrl } from "../lib/urlGuard.js";
+import { validateExternalHttpsUrlResolved } from "../lib/urlGuard.js";
 import { config } from "../config.js";
 
 const lensesSchema = z
@@ -141,7 +141,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         // login/callback time — catching it here gives admins instant feedback instead of
         // a broken SSO flow later, and keeps known-bad values from being persisted.
         if (parsed.data.oidcIssuerUrl !== null) {
-          const issuerCheck = validateExternalHttpsUrl(parsed.data.oidcIssuerUrl, {
+          const issuerCheck = await validateExternalHttpsUrlResolved(parsed.data.oidcIssuerUrl, {
             allowList: config.OIDC_ISSUER_ALLOW_LIST,
           });
           if (!issuerCheck.ok) {

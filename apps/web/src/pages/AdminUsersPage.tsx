@@ -123,7 +123,7 @@ export function AdminUsersPage() {
             />
           </div>
           <div className="form-group">
-            <label className="label">Initial password (min 10 characters)</label>
+            <label className="label">Initial password (min 12 characters)</label>
             <input
               className="input"
               type="password"

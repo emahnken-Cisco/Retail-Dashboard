@@ -33,6 +33,8 @@ import { UplinkHistorySidecar } from "./UplinkHistorySidecar.js";
 import { DhcpHealthSidecar } from "./DhcpHealthSidecar.js";
 import { WirelessHealthSidecar } from "./WirelessHealthSidecar.js";
 import { api } from "../api.js";
+import { useAuth } from "../auth.js";
+import { canEditStores } from "../lib/roles.js";
 import { openWeatherIconTooltip } from "../lib/siteWeatherDisplay.js";
 import { WeatherGlyph } from "./WeatherGlyph.js";
 
@@ -883,6 +885,8 @@ export function SiteDetailPanel({
   /** Carrier circuits for this location (dashboard payload). */
   circuits?: DashboardCircuit[];
 }) {
+  const { user } = useAuth();
+  const canOpenCameras = canEditStores(user?.role);
   const equipment = meraki ? filterEquipmentDevices(meraki.devices) : [];
   const agents = te?.agents ?? [];
   const [teAgentScope, setTeAgentScope] = useState<string | "all">("all");
@@ -1447,7 +1451,7 @@ export function SiteDetailPanel({
           {equipment.length > 0 ? (
             <EquipmentTableBody
               rows={equipment}
-              onOpenMv={(r) => setMvCamera(r)}
+              onOpenMv={canOpenCameras ? (r) => setMvCamera(r) : undefined}
               onOpenMrMsAlerts={(r) => setMrMsAlertsDevice(r)}
               onOpenWirelessLog={(r) => setWirelessLogDevice(r)}
               networkAlerts={meraki?.alerts ?? []}
@@ -1657,6 +1661,8 @@ export function LocationCardSummary({
   healthSummary?: string;
   circuits?: DashboardCircuit[];
 }) {
+  const { user } = useAuth();
+  const canOpenCameras = canEditStores(user?.role);
   const equipment = meraki ? filterEquipmentDevices(meraki.devices) : [];
   const agents = te?.agents ?? [];
   const [teAgentScope, setTeAgentScope] = useState<string | "all">("all");
@@ -1874,7 +1880,7 @@ export function LocationCardSummary({
               {equipment.length > 0 ? (
                 <EquipmentTableBody
                   rows={equipment.slice(0, 10)}
-                  onOpenMv={(r) => setMvCamera(r)}
+                  onOpenMv={canOpenCameras ? (r) => setMvCamera(r) : undefined}
                   onOpenMrMsAlerts={(r) => setMrMsAlertsDevice(r)}
                   onOpenWirelessLog={(r) => setWirelessLogDevice(r)}
                   networkAlerts={meraki?.alerts ?? []}

@@ -49,7 +49,7 @@ export type CircuitImportBody = z.infer<typeof importBodySchema>;
  * value (e.g. missing provider_name), hiding which row/field was at fault.
  */
 export const importBodyShapeSchema = z.object({
-  rows: z.array(z.record(z.unknown())).min(1).max(500),
+  rows: z.array(z.record(z.string(), z.unknown())).min(1).max(500),
 });
 
 /** Must match the first line of `CIRCUIT_IMPORT_SAMPLE_CSV` and bulk-import column reference. */

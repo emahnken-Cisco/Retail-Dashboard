@@ -1,14 +1,37 @@
-import type { FastifyInstance } from "fastify";
+import { timingSafeEqual } from "node:crypto";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { UserRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
+import { config } from "../config.js";
 import { passwordSchema } from "../lib/passwordPolicy.js";
 
 const bodySchema = z.object({
   email: z.string().email(),
   password: passwordSchema,
+  setupToken: z.string().optional(),
 });
+
+function isLoopbackAddress(ip: string): boolean {
+  const normalized = ip.toLowerCase().replace(/^::ffff:/, "");
+  return normalized === "127.0.0.1" || normalized === "::1";
+}
+
+/** Direct local connections may finish setup without a token. A trusted proxy can spoof that address, so the exception is off when TRUST_PROXY is set. */
+function setupAllowsLoopback(req: FastifyRequest): boolean {
+  if (config.TRUST_PROXY) return false;
+  return isLoopbackAddress(req.ip);
+}
+
+function setupTokenMatches(presented: string | undefined): boolean {
+  const expected = config.SETUP_TOKEN;
+  if (!expected || !presented) return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
 
 /**
  * Arbitrary 64-bit identifier for the PostgreSQL transaction-scoped advisory lock that
@@ -35,6 +58,11 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
       const parsed = bodySchema.safeParse(req.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: "Invalid body", details: parsed.error.flatten() });
+      }
+      if (!setupAllowsLoopback(req) && !setupTokenMatches(parsed.data.setupToken)) {
+        return reply.code(403).send({
+          error: "Setup requires a local connection or a valid setup token",
+        });
       }
       const email = parsed.data.email.toLowerCase();
       const passwordHash = await bcrypt.hash(parsed.data.password, 12);
@@ -77,8 +105,11 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get("/api/setup/status", async () => {
+  app.get("/api/setup/status", async (req) => {
     const count = await prisma.user.count();
-    return { needsSetup: count === 0 };
+    return {
+      needsSetup: count === 0,
+      setupTokenRequired: !setupAllowsLoopback(req),
+    };
   });
 }

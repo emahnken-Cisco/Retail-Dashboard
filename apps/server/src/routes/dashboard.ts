@@ -18,7 +18,7 @@ import {
 import { tracedFetch } from "../lib/outboundTrace.js";
 import { merakiGeoFromSnapshotPayload, resolveSiteCoordinates } from "../lib/siteCoordinates.js";
 import { requireAuth } from "./auth.js";
-import { requireOrgAdmin } from "../lib/rbac.js";
+import { requireOrgAdmin, requireSiteEditor } from "../lib/rbac.js";
 import { getMerakiApiKey } from "../lib/merakiVault.js";
 import {
   getApplianceDhcpSubnets,
@@ -248,6 +248,10 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: "Google Maps API key not configured" });
       }
       const apiKey = decryptSecretForHttp(row.encryptedValue, row.iv, row.authTag, "Google Maps API key");
+      // The Maps JavaScript API needs this key in the browser. Operators must
+      // restrict it by HTTP referrer and API in Google Cloud. Do not let a
+      // shared cache store it.
+      reply.header("Cache-Control", "no-store");
       return { apiKey };
     },
   );
@@ -841,7 +845,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
    */
   app.get(
     "/api/dashboard/sites/:siteId/meraki-cameras/:serial/video-link",
-    { preHandler: requireAuth },
+    { preHandler: requireSiteEditor },
     async (req, reply) => {
       const { siteId, serial } = req.params as { siteId: string; serial: string };
       const site = await prisma.site.findUnique({ where: { id: siteId } });

@@ -48,8 +48,7 @@ export async function originGuard(req: FastifyRequest, reply: FastifyReply): Pro
   const allowList = config.ORIGIN_ALLOW_LIST;
   if (allowList.length === 0) {
     req.log.error("originGuard: no allowed origins configured; refusing all mutating requests");
-    reply.code(500).send({ error: "Server origin allow list not configured" });
-    return;
+    return reply.code(500).send({ error: "Server origin allow list not configured" });
   }
 
   const originHeader = req.headers.origin;
@@ -74,6 +73,6 @@ export async function originGuard(req: FastifyRequest, reply: FastifyReply): Pro
       { method, url: req.url, origin: rawOrigin ?? null, referer: req.headers.referer ?? null },
       "originGuard: rejected cross-site or origin-less mutating request",
     );
-    reply.code(403).send({ error: "Forbidden: invalid origin" });
+    return reply.code(403).send({ error: "Forbidden: invalid origin" });
   }
 }
